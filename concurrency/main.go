@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"sync"
 )
 
 // import (
@@ -404,43 +405,181 @@ func main() {
 	// }
 	// fmt.Println(CountChunks(chunks2))
 
-	Soo()
-	r1, r2, r3 := make(chan struct{}), make(chan struct{}), make(chan struct{})
-	close(r3)
-	close(r1)
-	close(r2)
-	gatedChecks := []GatedCheck{
-		{Ready: r1, Check: func() error { return nil }},
-		{Ready: r2, Check: func() error { return errors.New("fail 2") }},
-		{Ready: r3, Check: func() error { return nil }},
-	}
-	fmt.Println(RunReadyChecks(gatedChecks))
+	// Soo()
+	// r1, r2, r3 := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	// close(r3)
+	// close(r1)
+	// close(r2)
+	// gatedChecks := []GatedCheck{
+	// 	{Ready: r1, Check: func() error { return nil }},
+	// 	{Ready: r2, Check: func() error { return errors.New("fail 2") }},
+	// 	{Ready: r3, Check: func() error { return nil }},
+	// }
+	// fmt.Println(RunReadyChecks(gatedChecks))
 	
-	requestIDs := []string{"req-C", "req-B", "req-A", "req-D"}
-	in := make(chan Reply)
+	// requestIDs := []string{"req-C", "req-B", "req-A", "req-D"}
+	// in := make(chan Reply)
 
-	go func() {
-		in <- Reply{ID: "req-C", Value: 300}
-		in <- Reply{ID: "req-A", Value: 100}
-		in <- Reply{ID: "req-B", Value: 200}
-		close(in)
-	}()
+	// go func() {
+	// 	in <- Reply{ID: "req-C", Value: 300}
+	// 	in <- Reply{ID: "req-A", Value: 100}
+	// 	in <- Reply{ID: "req-B", Value: 200}
+	// 	close(in)
+	// }()
 
-	fmt.Println(MatchReplies(requestIDs, in))
+	// fmt.Println(MatchReplies(requestIDs, in))
 	
-	in1 := make(chan ResultPart)
-	go func() {
-		in1 <- ResultPart{Index: 2, Values: []int{40, 50}}
-		in1 <- ResultPart{Index: 0, Values: []int{10, 20}}
-		in1 <- ResultPart{Index: 1, Values: []int{}}
-		close(in1)
-	}()
+	// in1 := make(chan ResultPart)
+	// go func() {
+	// 	in1 <- ResultPart{Index: 2, Values: []int{40, 50}}
+	// 	in1 <- ResultPart{Index: 0, Values: []int{10, 20}}
+	// 	in1 <- ResultPart{Index: 1, Values: []int{}}
+	// 	close(in1)
+	// }()
 
-	fmt.Println(JoinParts(in1, 3))
-	checks1 := []func() bool{
+	// fmt.Println(JoinParts(in1, 3))
+	// checks1 := []func() bool{
+	// 	func() bool { return true },
+	// 	func() bool { return false },
+	// 	func() bool { return false },
+	// }
+	// fmt.Println(CheckQuorum(checks1, 2))
+
+	// 40
+	fmt.Println(CheckQuorum([]func() bool{
 		func() bool { return true },
 		func() bool { return false },
-		func() bool { return false },
-	}
-	fmt.Println(CheckQuorum(checks1, 2))
+		func() bool { return true },
+	}, 2))
+	fmt.Println("разделитель")
+
+	// 41
+	ch41 := make(chan string, 2)
+	ch41 <- "ok"
+	ch41 <- "fail"
+	close(ch41)
+	fmt.Println(ApplyAll(ch41, func(s string) error {
+		if s == "fail" { return errors.New("err") }
+		return nil
+	}))
+	fmt.Println("разделитель")
+
+	// 42
+		ch42 := make(chan int, 4)
+	ch42 <- -1
+	ch42 <- 2
+	ch42 <- -3
+	ch42 <- 4
+	close(ch42)
+
+	neg42, pos42 := RouteBySign(ch42)
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+
+	// Читаем neg42 в фоне
+	go func() {
+		defer wg.Done()
+		for v := range neg42 {
+			fmt.Print("neg:", v, " ")
+		}
+	}()
+
+	// Читаем pos42 в фоне
+	go func() {
+		defer wg.Done()
+		for v := range pos42 {
+			fmt.Print("pos:", v, " ")
+		}
+	}()
+
+	wg.Wait()
+	fmt.Println()
+
+	// 43
+	ch43 := make(chan int, 2)
+	ch43 <- 1
+	ch43 <- 2
+	close(ch43)
+	fmt.Println(CheckThenApply(ch43, func(v int) error {
+		if v == 2 { return errors.New("check err") }
+		return nil
+	}, func(v int) error { return nil }))
+	fmt.Println("разделитель")
+
+	// 44
+	ch44 := make(chan int, 3)
+	ch44 <- 1
+	ch44 <- 2
+	ch44 <- 3
+	close(ch44)
+	out44 := TransformStream(ch44, func(v int) (int, error) {
+		if v == 2 { return 0, errors.New("err") }
+		return v * 10, nil
+	})
+	for o := range out44 { fmt.Println(o) }
+	fmt.Println("разделитель")
+
+	// 45
+	ch45 := make(chan Outcome45, 3)
+	ch45 <- Outcome45{Value: 10, Err: nil}
+	ch45 <- Outcome45{Value: 0, Err: errors.New("err1")}
+	ch45 <- Outcome45{Value: 0, Err: nil}
+	close(ch45)
+	vals45, errs45 := PartitionResults(ch45)
+	fmt.Println(vals45, errs45)
+	fmt.Println("разделитель")
+
+	// 46
+	ch46 := make(chan error, 3)
+	ch46 <- nil
+	ch46 <- errors.New("first")
+	ch46 <- errors.New("second")
+	close(ch46)
+	fmt.Println(FirstError(ch46))
+	fmt.Println("разделитель")
+
+	// 47
+	a47 := make(chan int, 2)
+	a47 <- 1
+	a47 <- 2
+	close(a47)
+	b47 := make(chan int, 2)
+	b47 <- 3
+	b47 <- 4
+	close(b47)
+	fmt.Println(SumSources(a47, b47))
+
+	c47 := make(chan int, 2)
+	c47 <- 5
+	c47 <- 5
+	close(c47)
+	fmt.Println(SumSources(c47, c47))
+	fmt.Println("разделитель")
+
+	// 48
+	i48, e48 := BuildFromTwo(
+		func() (int, error) { return 2, nil },
+		func() (int, error) { return 3, nil },
+		func(a, b int) (int, error) { return a + b, nil },
+	)
+	fmt.Println(i48, e48)
+	fmt.Println("разделитель")
+
+	// 49
+	res49 := StartResource(
+		func() (int, error) { return 1, nil },
+		func(v int) error { return nil },
+		func(v int) error { return nil },
+	)
+	fmt.Println(<-res49)
+	fmt.Println("разделитель")
+
+	// 50
+	res50 := StartAuditedLoad(
+		func() (int, error) { return 10, nil },
+		func(v int) error { return nil },
+	)
+	fmt.Println(<-res50)
+	fmt.Println("разделитель")
 }
